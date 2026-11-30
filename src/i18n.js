@@ -14,7 +14,6 @@ const NOTES = {
   request: ['marketing', 'BOOK REQUEST', 'សំណើសៀវភៅ'],
   promo: ['marketing', 'PROMO VIDEO', 'វីដេអូផ្សព្វផ្សាយ'],
   poster: ['marketing', 'POSTER', 'Poster ផ្សព្វផ្សាយ'],
-  recommend: ['admin', 'BOOK IDEAS', 'ណែនាំសៀវភៅ'],
 };
 export const note = (env, kind) => { const [dept, en, km] = NOTES[kind]; return `${DEPT[dept]} · *** ${pick(env, en, km)} ***`; };
 const short = id => `${String(id).slice(0, 17)}…`;
@@ -114,9 +113,6 @@ export const T = {
   promoDone: (env, ok, msg) => (ok ? pick(env, '✅ Video ready · post it on TikTok / Facebook', '✅ វីដេអូរួចរាល់ — post លើ TikTok / Facebook')
     : pick(env, `❌ Video failed: ${msg}`, `❌ បង្កើតវីដេអូមិនបាន: ${msg}`)),
   promoBusy: env => pick(env, '⏳ A video is in progress · one at a time', '⏳ មានវីដេអូមួយកំពុងធ្វើ — ម្តងមួយ។ សូមរង់ចាំ ឬ /cancel'),
-  recommend: (env, lines) => [note(env, 'recommend'),
-    pick(env, '📈 Popular books the site lacks:', '📈 សៀវភៅពេញនិយម ដែលវេបសាយមិនទាន់មាន:'), ...lines].join('\n'),
-  recommendNone: env => pick(env, 'ℹ️ No new book ideas this time', 'ℹ️ គ្មានសៀវភៅថ្មីសម្រាប់ណែនាំលើកនេះ'),
   posterImage: (env, p) => `${note(env, 'poster')}\n🖼 ${p.title}\n` + pick(env, '👇 Caption below (copy it)', '👇 Caption នៅសារបន្ទាប់ (copy យកទៅ post)'),
   posterDone: (env, ok, msg) => (ok ? pick(env, '✅ Poster ready · post it on Facebook / Instagram', '✅ Poster រួចរាល់ — post លើ Facebook / Instagram')
     : pick(env, `❌ Poster failed: ${msg}`, `❌ បង្កើត poster មិនបាន: ${msg}`)),

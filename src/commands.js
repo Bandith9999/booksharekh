@@ -18,7 +18,6 @@ import { usersSummary } from './website/users.js';
 import { sendSamples } from './samples.js';
 import { nextPromoInput } from './marketing/promo.js';
 import { nextPosterInput } from './marketing/poster.js';
-import { sendRecommendations } from './marketing/recommend.js';
 import { DEPARTMENTS, TAP_COMMANDS, askWhich, deptKey, registerMenu, routeRequest, sendDepartment, sendHelp, takeAsked } from './departments.js';
 
 const short = id => `${id.slice(0, 17)}…`;
@@ -340,12 +339,6 @@ export async function handleMessage(env, m) {
         if (r.failed) return;
         return taskReply(env, chat, r.id, kind.started(env));
       } catch (e) {
-        if (e instanceof WebsiteApiError) return reply(env, chat, e.message);
-        throw e;
-      }
-    }
-    case 'recommend': {
-      try { return await sendRecommendations(env); } catch (e) {
         if (e instanceof WebsiteApiError) return reply(env, chat, e.message);
         throw e;
       }

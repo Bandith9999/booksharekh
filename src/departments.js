@@ -53,14 +53,13 @@ export const DEPARTMENTS = [
   { key: 'marketing', icon: '📣', name: 'Marketing', en: 'Books and content for visitors', km: 'សៀវភៅ និង content សម្រាប់អ្នកទស្សនា',
     agents: ['book_researcher', 'book_editor', 'content_creator', 'video_creator'],
     examples: [['poster about 5 parenting books for parents', 'poster អំពីសៀវភៅ ៥ ក្បាល សម្រាប់ឪពុកម្តាយ'], ['video about reading before bed', 'វីដេអូ អំពីការអានមុនគេង'],
-      ['find Pride and Prejudice', 'រក Pride and Prejudice'], ['requests', 'requests'], ['ideas', 'ideas']],
+      ['find Pride and Prejudice', 'រក Pride and Prejudice'], ['requests', 'requests']],
     commands: [
       ['poster', '[topic]', 'TikTok photo poster (9:16), on your topic or a website theme', 'Poster TikTok (9:16) តាមប្រធានបទរបស់អ្នក', true],
       ['promo', '[topic]', 'Video with Khmer voice + caption', 'វីដេអូ មានសំឡេង + caption ខ្មែរ', true],
       ['requests', '', 'Book requests from visitors', 'សំណើសៀវភៅពីអ្នកទស្សនា', true],
       ['books', '', 'Latest books on the site', 'សៀវភៅថ្មីៗលើវេបសាយ', true],
       ['research', '<title>', 'Find a public-domain book', 'រកសៀវភៅ public domain'],
-      ['recommend', '', 'Popular books the site lacks (auto every 3 days)', 'សៀវភៅពេញនិយមដែលវេបសាយមិនទាន់មាន', true],
     ] },
 ];
 
@@ -98,7 +97,6 @@ export function routeRequest(dept, text) {
       if (p >= 0 && (v < 0 || p <= v)) return { cmd: 'poster', args: topicOf(t, 'posters?|flyers?|banners?|photo ?posts?|images?|ប៉ូស្ទ័រ|ផូស្ទ័រ|poster') };
       if (v >= 0) return { cmd: 'promo', args: topicOf(t, 'videos?|promos?|promo videos?|clips?|reels?|វីដេអូ') };
       if (/^(book )?requests?\b|^សំណើ/.test(low)) return { cmd: 'requests', args: '' };
-      if (/^(ideas|recommend(ations)?|what books (should|to) (we )?add|missing books)\b|^ណែនាំ/.test(low)) return { cmd: 'recommend', args: '' };
       if (/^(latest|new) books?\b|^books$/.test(low)) return { cmd: 'books', args: '' };
       const find = /^(find|research|search( for)?|import|រក)\s+(.+)$/i.exec(t);
       if (find) return { cmd: 'research', args: find[3].trim() };
@@ -180,7 +178,7 @@ export const sendDepartment = (env, chat, key, titles) => {
 };
 
 // Telegram's "/" menu: only help and the five departments. Shown only in the owner's chat.
-const MENU_VERSION = '8';
+const MENU_VERSION = '9';
 export async function registerMenu(env) {
   const done = await env.DB.prepare("SELECT value FROM settings WHERE key='bot_menu_version'").first().catch(() => null);
   if (done?.value === `${MENU_VERSION}:${env.BOT_LANGUAGE || 'en'}`) return false;
