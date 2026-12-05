@@ -1,6 +1,6 @@
 import { anthropicHint, clamp } from '../helpers.js';
 import { AIError, errorDetail, fetchJson, kindForStatus, retryAfterSeconds } from './errors.js';
-import { makeResponse } from './provider-interface.js';
+import { firstUser, makeResponse } from './provider-interface.js';
 import { parseStructured, toProviderSchema } from './schema.js';
 
 const API = 'https://api.anthropic.com/v1';
@@ -28,7 +28,11 @@ export const anthropicProvider = {
       // Recent Claude models think before answering and that counts toward max_tokens.
       max_tokens: req.maxOutputTokens ?? 2000,
       system: req.systemPrompt,
-      messages: req.messages,
+      // req.images (e.g. a top-up receipt) go with the first user message, before its text.
+      messages: req.messages.map((m, i) => (i !== firstUser(req) ? m : {
+        role: m.role,
+        content: [...req.images.map(img => ({ type: 'image', source: { type: 'base64', media_type: img.mimeType, data: img.data } })), { type: 'text', text: m.content }],
+      })),
     };
     // temperature is not sent: current Claude models reject non-default sampling parameters.
     const outputConfig = {};

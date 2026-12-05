@@ -74,6 +74,10 @@
 		"AI_TEAMWORK": "true",
 		// QA second opinion: Gemini → Codex → Claude (and never the AI that wrote the work).
 		"AI_REVIEW_CHAIN": "google:gemini-3.8-flash,openai:auto,anthropic:claude-sonnet-5-5",
+		// Top-up receipts from booksharekh.com: read with these AIs in order (one without a key, at its limit
+		// or failing passes to the next); the amount, transaction ID and payee go back to the website.
+		// Not counted against the task/token budgets above, so a top-up is never blocked by them.
+		"AI_RECEIPT_CHAIN": "google:gemini-3.8-flash,anthropic:claude-sonnet-5-5,openai:auto",
 
 		// Paid AI lock. "true" = unlocked by the owner for Claude. When "false", only the free Gemini models
 		// below (and mock) can run. Only the owner should change this.

@@ -5,7 +5,8 @@ import { clamp } from '../helpers.js';
 import { audit } from '../db.js';
 import { notifyOwner, removeMessage, tg, tgForm } from '../telegram.js';
 import { T } from '../i18n.js';
-import { WebsiteApiError, apiConfigured, approveTopup, listTopups, rejectTopup, topupImage } from './laravel-api.js';
+import { WebsiteApiError, apiConfigured, approveTopup, listTopups, rejectTopup, saveTopupReading, topupImage } from './laravel-api.js';
+import { readReceipt } from './receipts.js';
 
 const CURSOR = 'last_topup_id';
 const shownKey = id => `topup_shown:${Number(id)}`;
@@ -21,41 +22,70 @@ const clean = t => ({
   id: Number(t.id), user: clamp(t.user || '', 60), amount: String(t.amount), currency: clamp(t.currency || 'USD', 5),
   method: clamp(t.method || '', 20), transaction_id: t.transaction_id == null ? null : clamp(String(t.transaction_id), 100),
   notes: t.notes ? clamp(t.notes, 200) : '', has_image: Boolean(t.has_image),
+  warning: t.warning ? clamp(String(t.warning), 300) : '',
 });
 const needsOwner = t => t.status === 'pending' && !t.auto_verified;
+const unread = t => !(Number(t.amount) > 0);
 
-// A receipt the website could not read (amount 0) has no Approve button: the amount is entered and
-// approved on the website. Reject still works from here.
+// No Approve button when the amount is unknown (receipt not read) or reading found a problem (wrong
+// payee, reused transaction ID): the owner checks those on the website. Reject still works from here.
 export const topupKeyboard = (id, env, t = {}) => {
   const b = T.topupButtons(env);
   const reject = { text: b.reject, callback_data: `tr:${Number(id)}` };
-  if (!(Number(t.amount) > 0)) {
+  if (unread(t) || t.warning) {
     const site = String(env.LARAVEL_API_URL || 'https://booksharekh.com').replace(/\/+$/, '');
     return { inline_keyboard: [[reject, { text: T.topupOpenWebsite(env), url: `${site}/admin/topups` }]] };
   }
   return { inline_keyboard: [[{ text: b.approve, callback_data: `ta:${Number(id)}` }, reject]] };
 };
 
+// Receipt not read yet: read it with the AI Manager's own AI keys and save the result on the website,
+// which converts riel, checks the payee and reused IDs, and returns the updated top-up.
+async function readAndSave(env, t, bytes, mimeType) {
+  const { reading, attempts } = await readReceipt(env, bytes, mimeType);
+  if (!reading) {
+    if (attempts.length) await audit(env, null, 'TOPUP_RECEIPT_UNREAD', 'receipt-reader', `#${t.id} ${clamp(attempts.join(' | '), 400)}`);
+    return t;
+  }
+  try {
+    const res = await saveTopupReading(env, t.id, reading);
+    await audit(env, null, 'TOPUP_RECEIPT_READ', 'receipt-reader', `#${t.id} ${reading.read_by} ${res.topup?.amount ?? '?'} ${res.topup?.warning ? 'warning' : 'ok'}`);
+    return res.topup ? clean(res.topup) : t;
+  } catch (e) {
+    console.error('saving receipt reading failed', t.id, String(e?.message || e));
+    return t;
+  }
+}
+
 // Send one alert: receipt photo with caption + buttons; text only if there is no usable image.
+// An unread receipt is read first, so the alert shows the amount and transaction ID.
 export async function sendTopupAlert(env, raw) {
-  const t = clean(raw);
-  await setSetting(env, shownKey(t.id), JSON.stringify(t));
-  const caption = clamp(T.topupAlert(env, t), 1000);
-  const reply_markup = topupKeyboard(t.id, env, t);
+  let t = clean(raw);
+  let photo = null;
   if (t.has_image) {
     try {
       const r = await topupImage(env, t.id);
       const bytes = await r.arrayBuffer();
-      if (bytes.byteLength > 0 && bytes.byteLength <= MAX_PHOTO_BYTES) {
-        const form = new FormData();
-        form.set('chat_id', String(Number(env.OWNER_TELEGRAM_ID)));
-        form.set('caption', caption);
-        form.set('reply_markup', JSON.stringify(reply_markup));
-        form.set('photo', new Blob([bytes], { type: r.headers.get('content-type') || 'image/jpeg' }), `topup-${t.id}.jpg`);
-        form.set('disable_notification', 'false'); // the only alert with sound
-        return await tgForm(env, 'sendPhoto', form);
+      const type = r.headers.get('content-type') || 'image/jpeg';
+      if (bytes.byteLength > 0) {
+        if (unread(t)) t = await readAndSave(env, t, bytes, type);
+        if (bytes.byteLength <= MAX_PHOTO_BYTES) photo = { bytes, type };
       }
     } catch (e) { console.error('top-up image failed', t.id, String(e)); }
+  }
+  await setSetting(env, shownKey(t.id), JSON.stringify(t));
+  const caption = clamp(T.topupAlert(env, t), 1000);
+  const reply_markup = topupKeyboard(t.id, env, t);
+  if (photo) {
+    try {
+      const form = new FormData();
+      form.set('chat_id', String(Number(env.OWNER_TELEGRAM_ID)));
+      form.set('caption', caption);
+      form.set('reply_markup', JSON.stringify(reply_markup));
+      form.set('photo', new Blob([photo.bytes], { type: photo.type }), `topup-${t.id}.jpg`);
+      form.set('disable_notification', 'false'); // the only alert with sound
+      return await tgForm(env, 'sendPhoto', form);
+    } catch (e) { console.error('top-up photo failed', t.id, String(e)); }
   }
   return notifyOwner(env, caption, { reply_markup, disable_notification: false });
 }
@@ -82,6 +112,31 @@ export async function pollTopups(env) {
     if (data.length < 50) break;
   }
   return { announced, cursor };
+}
+
+// One top-up check at a time (cron every 2 minutes + the website's "new top-up" ping), so a top-up
+// is never alerted twice. A ping that arrives while a check runs asks it to check once more.
+const LOCK = 'topup_poll_lock';
+const AGAIN = 'topup_poll_again';
+const LOCK_STALE_MS = 120000; // a crashed check frees the lock after 2 minutes
+
+async function claimLock(env) {
+  await env.DB.prepare(`INSERT INTO settings (key,value,updated_at) VALUES (?, '0', CURRENT_TIMESTAMP) ON CONFLICT(key) DO NOTHING`).bind(LOCK).run();
+  const now = Date.now();
+  const r = await env.DB.prepare(`UPDATE settings SET value=?, updated_at=CURRENT_TIMESTAMP WHERE key=? AND CAST(value AS INTEGER) < ?`)
+    .bind(String(now), LOCK, now - LOCK_STALE_MS).run();
+  return r.meta?.changes === 1;
+}
+
+export async function checkTopupsNow(env) {
+  let result = { busy: true };
+  for (let round = 0; round < 3; round++) {
+    if (!(await claimLock(env))) { await setSetting(env, AGAIN, '1'); return result; }
+    try { result = await pollTopups(env); } finally { await setSetting(env, LOCK, '0'); }
+    if ((await getSetting(env, AGAIN)) !== '1') return result;
+    await delSetting(env, AGAIN); // a ping came in during the check: look once more
+  }
+  return result;
 }
 
 // /topups: re-send alerts for manual top-ups still waiting.
