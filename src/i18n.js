@@ -112,6 +112,12 @@ export const T = {
     return [...lines.filter(Boolean), '', ask].join('\n');
   },
   topupOpenWebsite: env => pick(env, '🌐 Open on website', '🌐 បើកលើវេបសាយ'),
+  // A small, clean top-up the AI Manager approved by itself: information only, no buttons.
+  topupAutoApproved: (env, t, balance) => [note(env, 'topup'),
+    pick(env, `✅ Top-up #${t.id} auto-approved`, `✅ Top-up #${t.id} បានអនុម័តដោយស្វ័យប្រវត្តិ`),
+    `👤 ${t.user || '?'}`, `💵 +${t.amount} ${t.currency}`,
+    t.transaction_id && !String(t.transaction_id).startsWith('UNREAD-') ? `🧾 ${t.transaction_id}` : '',
+    pick(env, `💰 New balance: ${balance}`, `💰 សមតុល្យថ្មី: ${balance}`)].filter(Boolean).join('\n'),
   topupButtons: env => T.buttons(env), // same Approve / Reject buttons as everywhere else
   topupApproved: (env, t, balance) => pick(env, `✅ Top-up #${t.id} · +${t.amount} ${t.currency}\n👤 ${t.user} · 💰 ${balance}`,
     `✅ Top-up #${t.id} +${t.amount} ${t.currency} · ${t.user} (សមតុល្យ ${balance})`),

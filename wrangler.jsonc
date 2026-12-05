@@ -78,6 +78,11 @@
 		// or failing passes to the next); the amount, transaction ID and payee go back to the website.
 		// Not counted against the task/token budgets above, so a top-up is never blocked by them.
 		"AI_RECEIPT_CHAIN": "google:gemini-3.8-flash,anthropic:claude-sonnet-5-5,openai:auto",
+		// Top-ups up to this amount (USD) with a clean receipt (payee SOUR BANDITH confirmed, real and unused
+		// transaction ID, no warning) are approved without asking; the owner just gets a message. Larger or
+		// doubtful ones wait for Approve / Reject. The website also caps auto-approvals per member per day
+		// (TOPUP_AUTO_APPROVE_DAILY_MAX in its .env, default $10). "0" turns auto-approval off.
+		"TOPUP_AUTO_APPROVE_MAX": "5",
 
 		// Paid AI lock. "true" = unlocked by the owner for Claude. When "false", only the free Gemini models
 		// below (and mock) can run. Only the owner should change this.
