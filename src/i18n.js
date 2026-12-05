@@ -100,11 +100,15 @@ export const T = {
       : `💵 ${t.amount} ${t.currency} · ${method}`;
     // "UNREAD-…" is the website's placeholder for a transaction ID it could not read: not shown.
     const txId = t.transaction_id && !String(t.transaction_id).startsWith('UNREAD-') ? t.transaction_id : '';
+    // t.warning: a problem found when the receipt was read (wrong payee, reused transaction ID).
     const lines = [note(env, 'topup'), `💰 Top-up #${t.id}`, `👤 ${t.user || '?'}`, amount,
-      txId ? `🧾 ${txId}` : '', t.notes ? `📝 ${t.notes}` : '', t.has_image ? '' : pick(env, '⚠️ No receipt image', '⚠️ គ្មានរូបវិក្កយបត្រ')];
+      txId ? `🧾 ${txId}` : '', t.notes ? `📝 ${t.notes}` : '', t.has_image ? '' : pick(env, '⚠️ No receipt image', '⚠️ គ្មានរូបវិក្កយបត្រ'),
+      t.warning ? `⚠️ ${String(t.warning).replace(/^⚠\s*/, '')}` : ''];
     const ask = unread
       ? pick(env, '👉 Check the receipt, enter the amount and approve on the website.', '👉 សូមពិនិត្យវិក្កយបត្រ បញ្ចូលចំនួនទឹកប្រាក់ ហើយអនុម័តនៅលើវេបសាយ។')
-      : pick(env, '👉 Approve and credit?', '👉 បញ្ចូលលុយ?');
+      : t.warning
+        ? pick(env, '👉 Check this receipt on the website before approving.', '👉 សូមពិនិត្យវិក្កយបត្រនេះនៅលើវេបសាយ មុនអនុម័ត។')
+        : pick(env, '👉 Approve and credit?', '👉 បញ្ចូលលុយ?');
     return [...lines.filter(Boolean), '', ask].join('\n');
   },
   topupOpenWebsite: env => pick(env, '🌐 Open on website', '🌐 បើកលើវេបសាយ'),

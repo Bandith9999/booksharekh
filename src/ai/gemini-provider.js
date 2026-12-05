@@ -1,6 +1,6 @@
 import { clamp } from '../helpers.js';
 import { AIError, errorDetail, fetchJson, kindForStatus, retryAfterSeconds } from './errors.js';
-import { makeResponse } from './provider-interface.js';
+import { firstUser, makeResponse } from './provider-interface.js';
 import { parseStructured, toProviderSchema } from './schema.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -72,7 +72,9 @@ export const geminiProvider = {
     }
     const body = {
       systemInstruction: { parts: [{ text: system }] },
-      contents: req.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+      // req.images (e.g. a top-up receipt) go with the first user message.
+      contents: req.messages.map((m, i) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content },
+        ...(i === firstUser(req) ? (req.images || []).map(img => ({ inline_data: { mime_type: img.mimeType, data: img.data } })) : [])] })),
       generationConfig,
     };
     const { response, body: res } = await fetchJson('google', `${API}/models/${encodeURIComponent(req.model)}:generateContent`,

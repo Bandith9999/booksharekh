@@ -1,6 +1,6 @@
 import { clamp } from '../helpers.js';
 import { AIError, errorDetail, fetchJson, kindForStatus, retryAfterSeconds } from './errors.js';
-import { makeResponse } from './provider-interface.js';
+import { firstUser, makeResponse } from './provider-interface.js';
 import { parseStructured, toProviderSchema } from './schema.js';
 
 const API = 'https://api.openai.com/v1';
@@ -44,7 +44,11 @@ export const openaiProvider = {
   async generate(env, req) {
     const body = {
       model: req.model === 'auto' ? await resolveOpenAIModel(env) : req.model,
-      messages: [{ role: 'system', content: req.systemPrompt }, ...req.messages],
+      // req.images (e.g. a top-up receipt) go with the first user message, as data URLs.
+      messages: [{ role: 'system', content: req.systemPrompt }, ...req.messages.map((m, i) => (i !== firstUser(req) ? m : {
+        role: m.role,
+        content: [{ type: 'text', text: m.content }, ...req.images.map(img => ({ type: 'image_url', image_url: { url: `data:${img.mimeType};base64,${img.data}` } }))],
+      }))],
       // max_completion_tokens (not max_tokens) is accepted by both reasoning and non-reasoning models.
       max_completion_tokens: req.maxOutputTokens ?? 2000,
     };

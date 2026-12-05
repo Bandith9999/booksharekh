@@ -80,6 +80,9 @@ export const userActivity =(env, since) => get(env, '/api/ai/users/activity', ty
 export const topupImage =(env, id) => call(env, 'GET', `/api/ai/topups/${Number(id)}/image`, { raw: true, timeout: 20000 });
 export const approveTopup = (env, id, body) => call(env, 'POST', `/api/ai/topups/${Number(id)}/approve`, { json: body });
 export const rejectTopup = (env, id, body) => call(env, 'POST', `/api/ai/topups/${Number(id)}/reject`, { json: body });
+// What the AI Manager read on a receipt; the site fills an unread top-up and returns it with warnings.
+// 409 (already has values / decided) is an answer: { http: 409, topup }.
+export const saveTopupReading = (env, id, body) => call(env, 'POST', `/api/ai/topups/${Number(id)}/reading`, { json: body, accept: [409] });
 
 const listOf = body => (Array.isArray(body?.data) ? body.data : []).slice(0, 20).map(b => ({
   id: b.id, title: clamp(b.title, 120), author: clamp(b.author, 80), status: clamp(b.status, 20), created_at: clamp(b.created_at, 25),

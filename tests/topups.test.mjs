@@ -19,6 +19,15 @@ function site(rows) {
       return Response.json({ data: rows.filter(r => r.id > after && (!pending || r.status === 'pending')), latest_id: Math.max(0, ...rows.map(r => r.id)) });
     }
     if ((m = /\/topups\/(\d+)\/image$/.exec(u.pathname))) return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'content-type': 'image/png' } });
+    if ((m = /\/topups\/(\d+)\/reading$/.exec(u.pathname))) {
+      // Like the site: fill an unread top-up; a payee other than SOUR BANDITH becomes a warning.
+      const body = JSON.parse(init.body);
+      decisions.push({ id: Number(m[1]), action: 'reading', body });
+      const row = rows.find(r => r.id === Number(m[1]));
+      const warnings = /SOUR|BANDITH/.test(body.recipient_name || '') ? [] : [`Paid to ${body.recipient_name}, not SOUR BANDITH.`];
+      Object.assign(row, { amount: Number(body.amount).toFixed(2), transaction_id: body.transaction_id, warning: warnings.length ? `⚠ ${warnings.join(' ')}` : null });
+      return Response.json({ topup: row, warnings });
+    }
     if ((m = /\/topups\/(\d+)\/(approve|reject)$/.exec(u.pathname))) {
       const body = JSON.parse(init.body);
       decisions.push({ id: Number(m[1]), action: m[2], body });
@@ -140,4 +149,96 @@ test('only top-up alerts make a sound; every other message is silent', async () 
   const others = msgs.filter(m => m !== alert);
   assert.ok(others.length >= 2);
   for (const m of others) assert.equal(m.disable_notification, true, m.text.slice(0, 40));
+});
+
+// ---- Reading the receipt with the AI Manager's own keys ----
+const reading = { is_receipt: true, amount: 0.5, currency: 'USD', transaction_id: '285725', recipient_name: 'SOUR BANDITH' };
+const geminiOk = (r = reading) => [/generativelanguage\.googleapis\.com/, () => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(r) }] }, finishReason: 'STOP' }], usageMetadata: {} })];
+const unreadRow = id => topup(id, { amount: '0.00', transaction_id: `UNREAD-ABC${id}` });
+
+async function newTopup(e, extraRoutes, row) {
+  const rows = [topup(1, { status: 'approved' })];
+  const s = site(rows);
+  const calls = mockFetch([[/api\.telegram\.org/, () => Response.json({ ok: true, result: {} })], ...extraRoutes, s.route, s.requests]);
+  await worker.scheduled({}, e, {});
+  rows.push(row);
+  await worker.scheduled({}, e, {});
+  return { calls, s, photo: photos(calls)[0] };
+}
+
+test('unread receipt is read with Gemini and the alert shows the amount and ID with Approve', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const { calls, s, photo } = await newTopup(e, [geminiOk()], unreadRow(2));
+  const g = calls.find(c => /generativelanguage/.test(c.url));
+  const parts = JSON.parse(g.init.body).contents[0].parts;
+  assert.equal(parts[1].inline_data.mime_type, 'image/png', 'the receipt image is sent to Gemini');
+  assert.ok(parts[1].inline_data.data.length > 0);
+  assert.deepEqual(s.decisions.map(d => [d.action, d.body.amount, d.body.transaction_id, d.body.read_by]), [['reading', 0.5, '285725', 'google:gemini-3.8-flash']]);
+  assert.match(photo.caption, /💵 0\.50 USD/);
+  assert.match(photo.caption, /🧾 285725/);
+  assert.deepEqual(JSON.parse(photo.reply_markup).inline_keyboard[0].map(b => b.callback_data), ['ta:2', 'tr:2']);
+});
+
+test('Gemini at its limit -> Claude reads the receipt (image block first)', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key', ANTHROPIC_API_KEY: 'a-key', AI_PAID_ENABLED: 'true' });
+  const claude = [/api\.anthropic\.com/, () => Response.json({ content: [{ type: 'text', text: JSON.stringify({ ...reading, transaction_id: 'CLAUDE-1' }) }], stop_reason: 'end_turn', usage: {} })];
+  const limited = [/generativelanguage\.googleapis\.com/, () => Response.json({ error: { code: 429, message: 'quota' } }, { status: 429 })];
+  const { calls, s, photo } = await newTopup(e, [limited, claude], unreadRow(3));
+  const a = calls.find(c => /api\.anthropic\.com/.test(c.url));
+  const content = JSON.parse(a.init.body).messages[0].content;
+  assert.equal(content[0].type, 'image');
+  assert.equal(content[0].source.type, 'base64');
+  assert.equal(s.decisions[0].body.transaction_id, 'CLAUDE-1');
+  assert.match(s.decisions[0].body.read_by, /^anthropic:/);
+  assert.match(photo.caption, /CLAUDE-1/);
+});
+
+test('receipt paid to someone else: warning in the alert and no Approve button', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const { photo } = await newTopup(e, [geminiOk({ ...reading, recipient_name: 'CHAN DARA' })], unreadRow(4));
+  assert.match(photo.caption, /⚠️ Paid to CHAN DARA, not SOUR BANDITH/);
+  assert.match(photo.caption, /Check this receipt on the website/);
+  const buttons = JSON.parse(photo.reply_markup).inline_keyboard[0];
+  assert.deepEqual(buttons.map(b => b.callback_data || b.url), ['tr:4', 'https://booksharekh.com/admin/topups']);
+});
+
+test('no AI key: the receipt is not read and the alert stays as before', async () => {
+  const e = env({ BOT_LANGUAGE: 'en' });
+  const { calls, s, photo } = await newTopup(e, [], unreadRow(5));
+  assert.equal(calls.filter(c => /generativelanguage|anthropic|openai/.test(c.url)).length, 0);
+  assert.equal(s.decisions.length, 0);
+  assert.match(photo.caption, /Amount not read from the receipt/);
+});
+
+// ---- The website pings the Worker when a top-up is submitted ----
+const ping = (e, ctx) => worker.fetch(new Request('https://w.example/hooks/topup', { method: 'POST' }), e, ctx);
+
+test('website ping: the top-up is read and alerted right away, without waiting for the cron', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const rows = [topup(1, { status: 'approved' })];
+  const s = site(rows);
+  const calls = mockFetch([[/api\.telegram\.org/, () => Response.json({ ok: true, result: {} })], geminiOk(), s.route, s.requests]);
+  await worker.scheduled({}, e, {}); // the cursor exists (as in production)
+  rows.push(unreadRow(2));
+  const pending = [];
+  const res = await ping(e, { waitUntil: p => pending.push(p) });
+  assert.equal(res.status, 202, 'answers at once; the work continues in the background');
+  await Promise.all(pending);
+  const [p] = photos(calls);
+  assert.match(p.caption, /Top-up #2/);
+  assert.match(p.caption, /💵 0\.50 USD/);
+});
+
+test('a ping and the cron at the same time alert a top-up only once', async () => {
+  const e = env({ BOT_LANGUAGE: 'en' });
+  const rows = [topup(1, { status: 'approved' })];
+  const s = site(rows);
+  const calls = mockFetch([[/api\.telegram\.org/, () => Response.json({ ok: true, result: {} })], s.route, s.requests]);
+  await worker.scheduled({}, e, {});
+  rows.push(topup(2), topup(3));
+  const pending = [];
+  await Promise.all([ping(e, { waitUntil: p => pending.push(p) }), ping(e, { waitUntil: p => pending.push(p) }), worker.scheduled({}, e, {})]);
+  await Promise.all(pending);
+  const captions = photos(calls).map(p => (/Top-up #(\d+)/.exec(p.caption) || [])[1]);
+  assert.deepEqual(captions.sort(), ['2', '3'], 'each top-up alerted exactly once');
 });

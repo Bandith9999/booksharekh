@@ -14,7 +14,7 @@ import { handleCallback, handleMessage } from './commands.js';
 import { registerMenu } from './departments.js';
 import { handleQueueBatch } from './orchestration/queue-consumer.js';
 import { pollBookRequests } from './books/requests.js';
-import { pollTopups } from './website/topups.js';
+import { checkTopupsNow } from './website/topups.js';
 import { pollUsers } from './website/users.js';
 import { pollPurchases } from './website/purchases.js';
 
@@ -213,10 +213,17 @@ async function finishJob(request, env) {
 const tell = (env, taskId, row, text) => notifyTaskResult(env, { id: taskId, telegram_user_id: row.telegram_user_id }, text).catch(e => console.error('result notice failed', String(e)));
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const u = new URL(request.url);
     try {
       if (request.method === 'GET' && u.pathname === '/health') return json({ ok: true, service: 'booksharekh-ai-manager' });
+      // booksharekh.com pings this when a member submits a top-up: check now instead of waiting for the
+      // 2-minute cron. The ping carries no data; the Worker fetches the top-up itself with its API key.
+      if (request.method === 'POST' && u.pathname === '/hooks/topup') {
+        const work = checkTopupsNow(env).catch(e => console.error('top-up ping check failed', String(e)));
+        if (ctx?.waitUntil) ctx.waitUntil(work); else await work;
+        return json({ ok: true }, 202);
+      }
       if (request.method === 'POST' && u.pathname === '/telegram') return await telegramWebhook(request, env);
       const vo = /^\/job-voice\/([^/]+)\/(\d)$/.exec(u.pathname);
       if (vo && request.method === 'GET') {
@@ -253,7 +260,7 @@ export default {
     // Telegram "/" menu: replaced automatically after an update (only when its version changed; one D1 read otherwise).
     try { await registerMenu(env); } catch (e) { console.error('menu update failed', String(e)); }
     try { await autoResume(env); } catch (e) { console.error('auto-resume failed', String(e)); }
-    try { await pollTopups(env); } catch (e) { console.error('top-up poll failed', String(e)); }
+    try { await checkTopupsNow(env); } catch (e) { console.error('top-up poll failed', String(e)); }
     try { await pollUsers(env); } catch (e) { console.error('user activity poll failed', String(e)); }
     try { await pollPurchases(env); } catch (e) { console.error('purchase poll failed', String(e)); }
     try { await pollBookRequests(env); } catch (e) { console.error('book request poll failed', String(e)); }
