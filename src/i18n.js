@@ -6,12 +6,12 @@ export const isKhmer = env => env?.BOT_LANGUAGE === 'km';
 const pick = (env, en, km) => (isKhmer(env) ? km : en);
 
 // First line of every alert: the department it belongs to (as in /help) and the kind of alert (owner request).
-const DEPT = { finance: '💰 Finance', hr: '👥 HR', marketing: '📣 Marketing', admin: '👑 Administrator' };
+const DEPT = { finance: '💰 Finance', hr: '👥 HR', marketing: '📣 Marketing', admin: '👑 Administrator', librarian: '📚 Librarian' };
 const NOTES = {
   topup: ['finance', 'TOP-UP', 'បញ្ចូលប្រាក់'],
   purchase: ['finance', 'BOOK PURCHASE', 'ទិញសៀវភៅ'],
   member: ['hr', 'NEW MEMBER', 'សមាជិកថ្មី'],
-  request: ['marketing', 'BOOK REQUEST', 'សំណើសៀវភៅ'],
+  request: ['librarian', 'BOOK REQUEST', 'សំណើសៀវភៅ'],
   promo: ['marketing', 'PROMO VIDEO', 'វីដេអូផ្សព្វផ្សាយ'],
   poster: ['marketing', 'POSTER', 'Poster ផ្សព្វផ្សាយ'],
 };
@@ -66,7 +66,9 @@ export const T = {
     { head: who => `📋 ផែនការ (${who}):`, steps: 'ជំហាន:', risks: '⚠️ ហានិភ័យ:', rights: v => (v ? '⚖️ ត្រូវពិនិត្យសិទ្ធិអ្នកនិពន្ធ' : '') }),
 
   // Books
-  requestAlert: (env, r) => `${note(env, 'request')}\n` + pick(env, `📚 #${r.id} ${r.book_title}${r.author ? ` — ${r.author}` : ''}${r.language ? ` (${r.language})` : ''}`, `📚 #${r.id} ${r.book_title}${r.author ? ` — ${r.author}` : ''}`),
+  // Who asked: username and email (owner request; this private chat only, like purchases).
+  requestAlert: (env, r) => `${note(env, 'request')}\n` + pick(env, `📚 #${r.id} ${r.book_title}${r.author ? ` — ${r.author}` : ''}${r.language ? ` (${r.language})` : ''}`, `📚 #${r.id} ${r.book_title}${r.author ? ` — ${r.author}` : ''}`)
+    + (r.requester || r.requester_email ? `\n👤 ${[r.requester, r.requester_email].filter(Boolean).map(s => String(s).slice(0, 120)).join(' · ')}` : ''),
   requestButtons: env => ({ find: pick(env, '🔎 Find a legal copy', '🔎 ស្វែងរក'), reject: T.buttons(env).reject }),
   watching: (env, cursor) => pick(env, `👀 Watching book requests (from #${cursor})`, `👀 កំពុងតាមដានសំណើសៀវភៅ (ចាប់ពី #${cursor})`),
   candidates: env => pick(env,

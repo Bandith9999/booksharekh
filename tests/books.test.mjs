@@ -132,11 +132,13 @@ test('book requests: silent first poll, then alerts; Find → legal search → i
   assert.match(lastText(calls), /Watching book requests \(from #4\)/);
   assert.doesNotMatch(sent(calls).map(m => m.text).join('\n'), /Old request/, 'no flood of old requests');
 
-  state.requests.push({ id: 5, book_title: 'Moby Dick', author: 'Herman Melville', language: 'English', status: 'pending' });
+  state.requests.push({ id: 5, book_title: 'Moby Dick', author: 'Herman Melville', language: 'English', status: 'pending', requester: 'reader_kh', requester_email: 'reader@example.test' });
   await worker.scheduled({}, env, {});
   const alert = sent(calls).at(-1);
-  assert.match(alert.text, /^📣 Marketing · \*\*\* BOOK REQUEST \*\*\*\n📚 #5 Moby Dick — Herman Melville \(English\)/);
-  assert.deepEqual(alert.reply_markup.inline_keyboard[0].map(b => b.callback_data), ['rq:5', 'rr:5']);
+  assert.match(alert.text, /^📚 Librarian · \*\*\* BOOK REQUEST \*\*\*\n📚 #5 Moby Dick — Herman Melville \(English\)/);
+  assert.equal(alert.reply_markup, undefined, 'a notice only: no buttons');
+  assert.equal(alert.disable_notification, true, 'silent');
+  assert.ok(alert.text.endsWith('\n👤 reader_kh · reader@example.test'), 'who asked: username and email');
   await worker.scheduled({}, env, {});
   assert.equal(sent(calls).filter(m => /BOOK REQUEST \*\*\*\n📚 #5 /.test(m.text)).length, 1, 'each request announced once');
 
@@ -158,7 +160,7 @@ test('/requests lists pending requests made before the watcher started, with but
   await worker.scheduled({}, env, {});
   await telegram(env, msg('/requests'));
   const out = sent(calls).at(-1);
-  assert.match(out.text, /^📣 Marketing · \*\*\* BOOK REQUEST \*\*\*\n📚 #4 testing — Testing/);
+  assert.match(out.text, /^📚 Librarian · \*\*\* BOOK REQUEST \*\*\*\n📚 #4 testing — Testing/);
   assert.deepEqual(out.reply_markup.inline_keyboard[0].map(b => b.callback_data), ['rq:4', 'rr:4']);
   assert.equal(sent(calls).filter(m => /Done one/.test(m.text)).length, 0, 'only pending');
 });
