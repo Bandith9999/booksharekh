@@ -91,11 +91,23 @@ export const T = {
   requestRejected: (env, id) => pick(env, `❌ Request #${id} rejected`, `❌ សំណើ #${id} បានបដិសេធ`),
 
   // Top-ups (money): show exactly what will be credited.
+  // Amount 0 = the website could not read it from the receipt: it is entered and approved on the website.
   topupAlert: (env, t) => {
-    const lines = [note(env, 'topup'), `💰 Top-up #${t.id}`, `👤 ${t.user || '?'}`, `💵 ${t.amount} ${t.currency} · ${String(t.method || '').toUpperCase()}`,
-      t.transaction_id ? `🧾 ${t.transaction_id}` : '', t.notes ? `📝 ${t.notes}` : '', t.has_image ? '' : pick(env, '⚠️ No receipt image', '⚠️ គ្មានរូបវិក្កយបត្រ')];
-    return [...lines.filter(Boolean), '', pick(env, '👉 Approve and credit?', '👉 បញ្ចូលលុយ?')].join('\n');
+    const unread = !(Number(t.amount) > 0);
+    const method = String(t.method || '').toUpperCase();
+    const amount = unread
+      ? pick(env, `💵 Amount not read from the receipt · ${method}`, `💵 មិនអាចអានចំនួនទឹកប្រាក់ពីវិក្កយបត្របានទេ · ${method}`)
+      : `💵 ${t.amount} ${t.currency} · ${method}`;
+    // "UNREAD-…" is the website's placeholder for a transaction ID it could not read: not shown.
+    const txId = t.transaction_id && !String(t.transaction_id).startsWith('UNREAD-') ? t.transaction_id : '';
+    const lines = [note(env, 'topup'), `💰 Top-up #${t.id}`, `👤 ${t.user || '?'}`, amount,
+      txId ? `🧾 ${txId}` : '', t.notes ? `📝 ${t.notes}` : '', t.has_image ? '' : pick(env, '⚠️ No receipt image', '⚠️ គ្មានរូបវិក្កយបត្រ')];
+    const ask = unread
+      ? pick(env, '👉 Check the receipt, enter the amount and approve on the website.', '👉 សូមពិនិត្យវិក្កយបត្រ បញ្ចូលចំនួនទឹកប្រាក់ ហើយអនុម័តនៅលើវេបសាយ។')
+      : pick(env, '👉 Approve and credit?', '👉 បញ្ចូលលុយ?');
+    return [...lines.filter(Boolean), '', ask].join('\n');
   },
+  topupOpenWebsite: env => pick(env, '🌐 Open on website', '🌐 បើកលើវេបសាយ'),
   topupButtons: env => T.buttons(env), // same Approve / Reject buttons as everywhere else
   topupApproved: (env, t, balance) => pick(env, `✅ Top-up #${t.id} · +${t.amount} ${t.currency}\n👤 ${t.user} · 💰 ${balance}`,
     `✅ Top-up #${t.id} +${t.amount} ${t.currency} · ${t.user} (សមតុល្យ ${balance})`),
