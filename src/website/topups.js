@@ -41,55 +41,88 @@ export const topupKeyboard = (id, env, t = {}) => {
 
 // Receipt not read yet: read it with the AI Manager's own AI keys and save the result on the website,
 // which converts riel, checks the payee and reused IDs, and returns the updated top-up.
+// -> { t, clean }: clean = the website confirmed the payee is the owner, took a real transaction ID and
+// found no problem, so the top-up may be auto-approved (if small enough).
 async function readAndSave(env, t, bytes, mimeType) {
   const { reading, attempts } = await readReceipt(env, bytes, mimeType);
   if (!reading) {
     if (attempts.length) await audit(env, null, 'TOPUP_RECEIPT_UNREAD', 'receipt-reader', `#${t.id} ${clamp(attempts.join(' | '), 400)}`);
-    return t;
+    return { t, clean: false };
   }
   try {
     const res = await saveTopupReading(env, t.id, reading);
     // Earlier AIs in the chain that failed (e.g. Gemini at its limit) and why, so a paid fallback is explained.
     const skipped = attempts.length ? ` | before: ${attempts.join(' | ')}` : '';
     await audit(env, null, 'TOPUP_RECEIPT_READ', 'receipt-reader', `#${t.id} ${reading.read_by} ${res.topup?.amount ?? '?'} ${res.topup?.warning ? 'warning' : 'ok'}${skipped}`);
-    return res.topup ? clean(res.topup) : t;
+    if (!res.topup || res.http === 409) return { t: res.topup ? clean(res.topup) : t, clean: false };
+    const read = clean(res.topup);
+    return { t: read, clean: res.payee_confirmed === true && res.transaction_id_read === true && !read.warning && reading.is_receipt };
   } catch (e) {
     console.error('saving receipt reading failed', t.id, String(e?.message || e));
-    return t;
+    return { t, clean: false };
   }
 }
 
-// Send one alert: receipt photo with caption + buttons; text only if there is no usable image.
-// An unread receipt is read first, so the alert shows the amount and transaction ID.
+// Small top-ups with a clean receipt are approved without asking (TOPUP_AUTO_APPROVE_MAX, default $5;
+// 0 turns it off). The website enforces the same limit and a per-member daily cap, and refuses
+// otherwise: then the owner gets the normal Approve / Reject alert.
+const autoMax = env => { const v = Number(env.TOPUP_AUTO_APPROVE_MAX ?? 5); return Number.isFinite(v) && v > 0 ? v : 0; };
+
+async function autoApprove(env, t) {
+  const amount = Number(t.amount);
+  if (!(amount > 0) || amount > autoMax(env)) return null;
+  const approvalId = `AUTO-${t.id}-${Date.now()}`;
+  try {
+    const res = await approveTopup(env, t.id, { amount: t.amount, transaction_id: t.transaction_id, approval_id: approvalId });
+    await audit(env, null, 'TOPUP_AUTO_APPROVED', 'receipt-reader', `#${t.id} ${t.user} ${t.amount} ${t.currency} ${approvalId}`);
+    return { balance: res.balance };
+  } catch (e) {
+    // Over the daily cap, changed, or already decided: ask the owner instead.
+    await audit(env, null, 'TOPUP_AUTO_SKIPPED', 'receipt-reader', `#${t.id} ${clamp(String(e?.message || e), 200)}`);
+    return null;
+  }
+}
+
+// Receipt photo with caption (+ buttons); text only if there is no usable image.
+async function sendToOwner(env, t, caption, reply_markup, photo) {
+  const extra = reply_markup ? { reply_markup } : {};
+  if (photo) {
+    try {
+      const form = new FormData();
+      form.set('chat_id', String(Number(env.OWNER_TELEGRAM_ID)));
+      form.set('caption', clamp(caption, 1000));
+      if (reply_markup) form.set('reply_markup', JSON.stringify(reply_markup));
+      form.set('photo', new Blob([photo.bytes], { type: photo.type }), `topup-${t.id}.jpg`);
+      form.set('disable_notification', 'false'); // top-up messages are the only ones with sound
+      return await tgForm(env, 'sendPhoto', form);
+    } catch (e) { console.error('top-up photo failed', t.id, String(e)); }
+  }
+  return notifyOwner(env, caption, { ...extra, disable_notification: false });
+}
+
+// One new top-up: read an unread receipt, auto-approve it when it is small and clean, otherwise send
+// the Approve / Reject alert with the amount and transaction ID.
 export async function sendTopupAlert(env, raw) {
   let t = clean(raw);
   let photo = null;
+  let readClean = false;
   if (t.has_image) {
     try {
       const r = await topupImage(env, t.id);
       const bytes = await r.arrayBuffer();
       const type = r.headers.get('content-type') || 'image/jpeg';
       if (bytes.byteLength > 0) {
-        if (unread(t)) t = await readAndSave(env, t, bytes, type);
+        if (unread(t)) ({ t, clean: readClean } = await readAndSave(env, t, bytes, type));
         if (bytes.byteLength <= MAX_PHOTO_BYTES) photo = { bytes, type };
       }
     } catch (e) { console.error('top-up image failed', t.id, String(e)); }
   }
-  await setSetting(env, shownKey(t.id), JSON.stringify(t));
-  const caption = clamp(T.topupAlert(env, t), 1000);
-  const reply_markup = topupKeyboard(t.id, env, t);
-  if (photo) {
-    try {
-      const form = new FormData();
-      form.set('chat_id', String(Number(env.OWNER_TELEGRAM_ID)));
-      form.set('caption', caption);
-      form.set('reply_markup', JSON.stringify(reply_markup));
-      form.set('photo', new Blob([photo.bytes], { type: photo.type }), `topup-${t.id}.jpg`);
-      form.set('disable_notification', 'false'); // the only alert with sound
-      return await tgForm(env, 'sendPhoto', form);
-    } catch (e) { console.error('top-up photo failed', t.id, String(e)); }
+  if (readClean) {
+    const done = await autoApprove(env, t);
+    if (done) return sendToOwner(env, t, T.topupAutoApproved(env, t, `${done.balance ?? '?'} ${t.currency}`), null, photo);
   }
-  return notifyOwner(env, caption, { reply_markup, disable_notification: false });
+  await setSetting(env, shownKey(t.id), JSON.stringify(t));
+  return sendToOwner(env, t, clamp(T.topupAlert(env, t), 1000), topupKeyboard(t.id, env, t), photo);
 }
 
 // Cron: alert on new manual top-ups. First run also alerts on top-ups already waiting.

@@ -26,13 +26,14 @@ function site(rows) {
       const row = rows.find(r => r.id === Number(m[1]));
       const warnings = /SOUR|BANDITH/.test(body.recipient_name || '') ? [] : [`Paid to ${body.recipient_name}, not SOUR BANDITH.`];
       Object.assign(row, { amount: Number(body.amount).toFixed(2), transaction_id: body.transaction_id, warning: warnings.length ? `⚠ ${warnings.join(' ')}` : null });
-      return Response.json({ topup: row, warnings });
+      return Response.json({ topup: row, warnings, payee_confirmed: /SOUR|BANDITH/.test(body.recipient_name || ''), transaction_id_read: Boolean(body.transaction_id) });
     }
     if ((m = /\/topups\/(\d+)\/(approve|reject)$/.exec(u.pathname))) {
       const body = JSON.parse(init.body);
       decisions.push({ id: Number(m[1]), action: m[2], body });
       const row = rows.find(r => r.id === Number(m[1]));
       if (row.status !== 'pending') return Response.json({ error: `This top-up has already been ${row.status}.` }, { status: 409 });
+      if (String(body.approval_id || '').startsWith('AUTO-') && row.refuseAuto) return Response.json({ error: 'This member already had $10 auto-approved in 24 hours (limit $10); the owner decides this one.' }, { status: 409 });
       if (body.amount !== row.amount || body.transaction_id !== row.transaction_id) return Response.json({ error: 'The top-up changed after it was shown to you; check it again.' }, { status: 409 });
       row.status = m[2] === 'approve' ? 'approved' : 'rejected';
       return Response.json({ topup: row, balance: '15.00' });
@@ -167,7 +168,7 @@ async function newTopup(e, extraRoutes, row) {
 }
 
 test('unread receipt is read with Gemini and the alert shows the amount and ID with Approve', async () => {
-  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key', TOPUP_AUTO_APPROVE_MAX: '0' });
   const { calls, s, photo } = await newTopup(e, [geminiOk()], unreadRow(2));
   const g = calls.find(c => /generativelanguage/.test(c.url));
   const parts = JSON.parse(g.init.body).contents[0].parts;
@@ -180,7 +181,7 @@ test('unread receipt is read with Gemini and the alert shows the amount and ID w
 });
 
 test('Gemini at its limit -> Claude reads the receipt (image block first)', async () => {
-  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key', ANTHROPIC_API_KEY: 'a-key', AI_PAID_ENABLED: 'true' });
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key', ANTHROPIC_API_KEY: 'a-key', AI_PAID_ENABLED: 'true', TOPUP_AUTO_APPROVE_MAX: '0' });
   const claude = [/api\.anthropic\.com/, () => Response.json({ content: [{ type: 'text', text: JSON.stringify({ ...reading, transaction_id: 'CLAUDE-1' }) }], stop_reason: 'end_turn', usage: {} })];
   const limited = [/generativelanguage\.googleapis\.com/, () => Response.json({ error: { code: 429, message: 'quota' } }, { status: 429 })];
   const { calls, s, photo } = await newTopup(e, [limited, claude], unreadRow(3));
@@ -217,7 +218,7 @@ test('no AI key: the receipt is not read and the alert stays as before', async (
 const ping = (e, ctx) => worker.fetch(new Request('https://w.example/hooks/topup', { method: 'POST' }), e, ctx);
 
 test('website ping: the top-up is read and alerted right away, without waiting for the cron', async () => {
-  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key', TOPUP_AUTO_APPROVE_MAX: '0' });
   const rows = [topup(1, { status: 'approved' })];
   const s = site(rows);
   const calls = mockFetch([[/api\.telegram\.org/, () => Response.json({ ok: true, result: {} })], geminiOk(), s.route, s.requests]);
@@ -244,4 +245,41 @@ test('a ping and the cron at the same time alert a top-up only once', async () =
   await Promise.all(pending);
   const captions = photos(calls).map(p => (/Top-up #(\d+)/.exec(p.caption) || [])[1]);
   assert.deepEqual(captions.sort(), ['2', '3'], 'each top-up alerted exactly once');
+});
+
+// ---- Auto-approval of small, clean top-ups ----
+test('clean receipt up to $5 is auto-approved: a message with user, amount and balance, no buttons', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const { s, photo } = await newTopup(e, [geminiOk()], unreadRow(6));
+  const approve = s.decisions.find(d => d.action === 'approve');
+  assert.match(approve.body.approval_id, /^AUTO-6-/);
+  assert.equal(approve.body.amount, '0.50');
+  assert.match(photo.caption, /✅ Top-up #6 auto-approved/);
+  assert.match(photo.caption, /👤 dara/);
+  assert.ok(photo.caption.includes('💵 +0.50 USD'));
+  assert.ok(photo.caption.includes('New balance: 15.00 USD'));
+  assert.equal(photo.reply_markup, undefined, 'nothing to decide: no buttons');
+  const entry = e.DB.db.prepare("SELECT details FROM audit_log WHERE event='TOPUP_AUTO_APPROVED'").get().details;
+  assert.ok(entry.startsWith('#6 dara 0.50 USD AUTO-6-'), entry);
+});
+
+test('over $5: no auto-approval, the owner gets Approve / Reject', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const { s, photo } = await newTopup(e, [geminiOk({ ...reading, amount: 5.5 })], unreadRow(7));
+  assert.equal(s.decisions.filter(d => d.action === 'approve').length, 0);
+  assert.deepEqual(JSON.parse(photo.reply_markup).inline_keyboard[0].map(b => b.callback_data), ['ta:7', 'tr:7']);
+});
+
+test('website refuses the auto-approval (daily cap): the owner gets Approve / Reject', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const { photo } = await newTopup(e, [geminiOk()], { ...unreadRow(8), refuseAuto: true });
+  assert.doesNotMatch(photo.caption, /auto-approved/);
+  assert.deepEqual(JSON.parse(photo.reply_markup).inline_keyboard[0].map(b => b.callback_data), ['ta:8', 'tr:8']);
+  assert.ok(e.DB.db.prepare("SELECT 1 FROM audit_log WHERE event='TOPUP_AUTO_SKIPPED'").get());
+});
+
+test('payee not visible on the receipt: never auto-approved', async () => {
+  const e = env({ BOT_LANGUAGE: 'en', GEMINI_API_KEY: 'g-key' });
+  const { s } = await newTopup(e, [geminiOk({ ...reading, recipient_name: null })], unreadRow(9));
+  assert.equal(s.decisions.filter(d => d.action === 'approve').length, 0);
 });
