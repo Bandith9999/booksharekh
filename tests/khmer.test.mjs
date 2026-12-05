@@ -69,8 +69,8 @@ test('/website and book request alerts in Khmer', async () => {
   requests.push({ id: 2, book_title: 'Moby Dick', author: 'Herman Melville', status: 'pending' });
   await worker.scheduled({}, env, {});
   const alert = sent(calls).at(-1);
-  assert.equal(alert.text, '📣 Marketing · *** សំណើសៀវភៅ ***\n📚 #2 Moby Dick — Herman Melville');
-  assert.deepEqual(alert.reply_markup.inline_keyboard[0].map(b => [b.text, b.callback_data]), [['🔎 ស្វែងរក', 'rq:2'], ['❌ បដិសេធ', 'rr:2']]);
+  assert.equal(alert.text, '📚 Librarian · *** សំណើសៀវភៅ ***\n📚 #2 Moby Dick — Herman Melville');
+  assert.equal(alert.reply_markup, undefined, 'a notice only: no buttons');
 });
 
 test('Khmer PR review and deploy preview are minimal: no link, commit or IDs; each change once', async () => {

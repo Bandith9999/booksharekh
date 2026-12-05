@@ -26,8 +26,10 @@ export async function pollBookRequests(env) {
     const { data = [] } = await listRequests(env, cursor);
     for (const r of data) {
       if (stored !== null && r.status === 'pending') {
-        await notifyOwner(env, T.requestAlert(env, { id: r.id, book_title: clamp(r.book_title, 150), author: r.author ? clamp(r.author, 100) : '', language: r.language ? clamp(r.language, 20) : '' }),
-          { reply_markup: requestKeyboard(r.id, env) });
+        // A silent notice (Librarian), no buttons: /requests lists pending requests with Find / Reject.
+        await notifyOwner(env, T.requestAlert(env, { id: r.id, book_title: clamp(r.book_title, 150), author: r.author ? clamp(r.author, 100) : '', language: r.language ? clamp(r.language, 20) : '',
+          requester: r.requester ? clamp(r.requester, 60) : '', requester_email: r.requester_email ? clamp(r.requester_email, 120) : '' }),
+          { disable_notification: true });
         announced++;
       }
       cursor = Math.max(cursor, r.id);
