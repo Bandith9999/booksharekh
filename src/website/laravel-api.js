@@ -121,14 +121,3 @@ export function formatBooks(books, heading, empty = '(no books found)') {
   if (!books.length) return `${heading}\n${empty}`;
   return [heading, ...books.map(b => `• #${b.id} ${b.title}${b.author ? ` — ${b.author}` : ''}${b.status ? ` [${b.status}]` : ''}`)].join('\n');
 }
-
-// ---- Website Operations (abilities ops:read / ops:write) ----
-// Read-only inspection pages and SQL statistics; apply/rollback run only owner-approved changes.
-export const opsBooks = (env, afterId = 0, limit = 200) => get(env, '/api/ai/ops/books', { after_id: Number(afterId) || 0, limit });
-export const opsTaxonomy = env => get(env, '/api/ai/ops/taxonomy');
-export const opsReviews = (env, afterId = 0, limit = 300) => get(env, '/api/ai/ops/reviews', { after_id: Number(afterId) || 0, limit });
-export const opsMedia = env => get(env, '/api/ai/ops/media');
-export const opsStats = env => get(env, '/api/ai/ops/stats');
-// Returns { http, status: applied|conflict|invalid, changes, conflicts } (409/422 are answers, not errors).
-export const opsApply = (env, approvalId, ops) => call(env, 'POST', '/api/ai/ops/apply', { json: { approval_id: approvalId, ops }, timeout: 60000, accept: [200, 409, 422] });
-export const opsRollback = (env, approvalId) => call(env, 'POST', '/api/ai/ops/rollback', { json: { approval_id: approvalId }, timeout: 60000, accept: [200, 409] });
