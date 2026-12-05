@@ -49,7 +49,9 @@ async function readAndSave(env, t, bytes, mimeType) {
   }
   try {
     const res = await saveTopupReading(env, t.id, reading);
-    await audit(env, null, 'TOPUP_RECEIPT_READ', 'receipt-reader', `#${t.id} ${reading.read_by} ${res.topup?.amount ?? '?'} ${res.topup?.warning ? 'warning' : 'ok'}`);
+    // Earlier AIs in the chain that failed (e.g. Gemini at its limit) and why, so a paid fallback is explained.
+    const skipped = attempts.length ? ` | before: ${attempts.join(' | ')}` : '';
+    await audit(env, null, 'TOPUP_RECEIPT_READ', 'receipt-reader', `#${t.id} ${reading.read_by} ${res.topup?.amount ?? '?'} ${res.topup?.warning ? 'warning' : 'ok'}${skipped}`);
     return res.topup ? clean(res.topup) : t;
   } catch (e) {
     console.error('saving receipt reading failed', t.id, String(e?.message || e));

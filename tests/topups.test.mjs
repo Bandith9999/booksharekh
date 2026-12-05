@@ -191,6 +191,9 @@ test('Gemini at its limit -> Claude reads the receipt (image block first)', asyn
   assert.equal(s.decisions[0].body.transaction_id, 'CLAUDE-1');
   assert.match(s.decisions[0].body.read_by, /^anthropic:/);
   assert.match(photo.caption, /CLAUDE-1/);
+  // The audit entry says why Gemini was skipped (so a paid fallback is explained).
+  const entry = e.DB.db.prepare("SELECT details FROM audit_log WHERE event='TOPUP_RECEIPT_READ'").get().details;
+  assert.match(entry, /^#3 anthropic:.* \| before: google: .*429/);
 });
 
 test('receipt paid to someone else: warning in the alert and no Approve button', async () => {
