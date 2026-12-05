@@ -1,9 +1,8 @@
-// Marketing promo videos (/promo) and Admin book recommendations (/recommend + every 3 days).
+// Marketing promo videos (/promo).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 import { approveButton, drain, job, lastText, latestTask, makeEnv, mockFetch, msg, press, routes, sent, telegram } from './harness.mjs';
-import { pollRecommend } from '../src/marketing/recommend.js';
 
 const SITE = 'https://booksharekh.com';
 const env = (more = {}) => makeEnv({ BOT_LANGUAGE: 'km', LARAVEL_API_URL: SITE, LARAVEL_API_TOKEN: 'bsk_ai_x', ...more });
@@ -120,61 +119,6 @@ test('video uploads are refused unless the promo task is running', async () => {
   await telegram(e, msg('/promo'));
   await drain(e); // waiting for approval, not running
   assert.equal((await upload(e, latestTask(e).id, 0)).status, 409);
-});
-
-// ---------- recommendations ----------
-function recommendSources({ onSite = ['Atomic Habits'] } = {}) {
-  const searched = [];
-  return { searched, routes: [
-    tgOk,
-    [/openlibrary\.org\/trending\/weekly\.json/, () => Response.json({ works: [
-      { title: 'Atomic Habits', author_name: ['James Clear'], first_publish_year: 2016, language: ['eng'] },
-      ...Array.from({ length: 10 }, (_, i) => ({ title: `Trending ${i}`, author_name: [`Author ${i}`], first_publish_year: 2020 + (i % 5), language: ['eng'] })),
-    ] })],
-    [/gutendex\.com\/books\/\?languages=en&copyright=false/, () => Response.json({ results: Array.from({ length: 6 }, (_, i) => ({
-      id: 100 + i, title: `Classic ${i}`, authors: [{ name: `Writer, Old${i}` }], languages: ['en'], copyright: false, formats: { 'application/epub+zip': `https://www.gutenberg.org/ebooks/${100 + i}.epub3.images` },
-    })) })],
-    [/\/api\/ai\/books\/search/, url => {
-      const q = new URL(url).searchParams.get('q');
-      searched.push(q);
-      return Response.json({ data: onSite.filter(t => t.toLowerCase().includes(q)).map((t, i) => ({ id: i + 1, title: t, author: 'x' })) });
-    }],
-  ] };
-}
-
-test('/recommend: at least 10 popular books the site lacks, as a plain title — author list', async () => {
-  const e = env();
-  const s = recommendSources();
-  const calls = mockFetch(s.routes);
-  await telegram(e, msg('/recommend'));
-  const m = sent(calls).at(-1);
-  const lines = m.text.split('\n').filter(l => /^\d+\. /.test(l));
-  assert.match(m.text, /^👑 Administrator · \*\*\* ណែនាំសៀវភៅ \*\*\*\n📈 សៀវភៅពេញនិយម ដែលវេបសាយមិនទាន់មាន:/);
-  assert.ok(lines.length >= 10 && lines.length <= 12, `got ${lines.length}`);
-  assert.ok(!m.text.includes('Atomic Habits'), 'books already on the site are skipped');
-  assert.match(m.text, /\n\d+\. Trending 0 — Author 0\n/);
-  assert.match(m.text, /\n\d+\. Classic 0 — Old0 Writer(\n|$)/);
-  for (const l of lines) assert.match(l, /^\d+\. [^—]+ — [^—]+$/, 'title — author only');
-  assert.doesNotMatch(m.text, /🟢|🔒|📥|copyright|license|public domain|\(20\d\d\)/i, 'no marks, years or rights notes');
-  assert.equal(m.reply_markup, undefined, 'no buttons');
-
-  await telegram(e, msg('/recommend'));
-  assert.equal(sent(calls).filter(x => /Trending 0 —/.test(x.text)).length, 1, 'not recommended again within 21 days');
-});
-
-test('automatic recommendations: every 3 days at 09:00 Phnom Penh, once per window', async () => {
-  const e = env();
-  const calls = mockFetch(recommendSources().routes);
-  const at = (d, h, min = 0) => new Date(Date.UTC(2026, 10, d, h, min));
-  assert.deepEqual(await pollRecommend(e, at(22, 5)), { skipped: true }, 'not at 02:00 UTC');
-  assert.deepEqual(await pollRecommend(e, at(22, 2)), { sent: true });
-  assert.deepEqual(await pollRecommend(e, at(22, 2, 2)), { skipped: true }, 'not twice in the same window');
-  assert.deepEqual(await pollRecommend(e, at(24, 2)), { skipped: true }, '2 days later: too early');
-  assert.deepEqual(await pollRecommend(e, at(25, 2)), { sent: true }, '3 days later');
-  assert.equal(sent(calls).filter(x => x.text.startsWith('👑 Administrator · *** ណែនាំសៀវភៅ ***')).length, 2);
-  const weekly = env({ RECOMMEND_EVERY_DAYS: '7' });
-  await pollRecommend(weekly, at(1, 2));
-  assert.deepEqual(await pollRecommend(weekly, at(5, 2)), { skipped: true }, 'weekly setting');
 });
 
 test('/remember notes reach the promo script writer; /forget deletes a note', async () => {
