@@ -24,9 +24,16 @@ const clean = t => ({
 });
 const needsOwner = t => t.status === 'pending' && !t.auto_verified;
 
-export const topupKeyboard = (id, env) => {
+// A receipt the website could not read (amount 0) has no Approve button: the amount is entered and
+// approved on the website. Reject still works from here.
+export const topupKeyboard = (id, env, t = {}) => {
   const b = T.topupButtons(env);
-  return { inline_keyboard: [[{ text: b.approve, callback_data: `ta:${Number(id)}` }, { text: b.reject, callback_data: `tr:${Number(id)}` }]] };
+  const reject = { text: b.reject, callback_data: `tr:${Number(id)}` };
+  if (!(Number(t.amount) > 0)) {
+    const site = String(env.LARAVEL_API_URL || 'https://booksharekh.com').replace(/\/+$/, '');
+    return { inline_keyboard: [[reject, { text: T.topupOpenWebsite(env), url: `${site}/admin/topups` }]] };
+  }
+  return { inline_keyboard: [[{ text: b.approve, callback_data: `ta:${Number(id)}` }, reject]] };
 };
 
 // Send one alert: receipt photo with caption + buttons; text only if there is no usable image.
@@ -34,7 +41,7 @@ export async function sendTopupAlert(env, raw) {
   const t = clean(raw);
   await setSetting(env, shownKey(t.id), JSON.stringify(t));
   const caption = clamp(T.topupAlert(env, t), 1000);
-  const reply_markup = topupKeyboard(t.id, env);
+  const reply_markup = topupKeyboard(t.id, env, t);
   if (t.has_image) {
     try {
       const r = await topupImage(env, t.id);

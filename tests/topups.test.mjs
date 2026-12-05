@@ -55,6 +55,22 @@ test('new manual top-up -> receipt photo with amount, transaction and Approve/Re
   assert.equal(photos(calls).length, 1, 'never alerted twice');
 });
 
+test('receipt the website could not read: no Approve button, approve on the website instead', async () => {
+  const e = env({ BOT_LANGUAGE: 'en' });
+  const rows = [topup(1, { status: 'approved' })];
+  const s = site(rows);
+  const calls = mockFetch([[/api\.telegram\.org/, () => Response.json({ ok: true, result: {} })], s.route, s.requests]);
+  await worker.scheduled({}, e, {});
+  rows.push(topup(2, { amount: '0.00', transaction_id: 'UNREAD-ABC123DEF456' }));
+  await worker.scheduled({}, e, {});
+  const [p] = photos(calls);
+  assert.match(p.caption, /Amount not read from the receipt/);
+  assert.match(p.caption, /approve on the website/);
+  assert.doesNotMatch(p.caption, /0\.00|UNREAD/);
+  const buttons = JSON.parse(p.reply_markup).inline_keyboard[0];
+  assert.deepEqual(buttons.map(b => b.callback_data || b.url), ['tr:2', 'https://booksharekh.com/admin/topups']);
+});
+
 test('Approve credits once with the exact amount shown; a second tap does not', async () => {
   const e = env();
   const rows = [topup(5)];
