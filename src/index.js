@@ -17,6 +17,7 @@ import { pollBookRequests } from './books/requests.js';
 import { checkTopupsNow } from './website/topups.js';
 import { pollUsers } from './website/users.js';
 import { pollPurchases } from './website/purchases.js';
+import { sendFinanceReports } from './website/finance-report.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
@@ -264,5 +265,7 @@ export default {
     try { await pollUsers(env); } catch (e) { console.error('user activity poll failed', String(e)); }
     try { await pollPurchases(env); } catch (e) { console.error('purchase poll failed', String(e)); }
     try { await pollBookRequests(env); } catch (e) { console.error('book request poll failed', String(e)); }
+    // 💰 Finance report at 8:00 Phnom Penh time (daily; weekly on Mondays; monthly on the 1st).
+    try { await sendFinanceReports(env); } catch (e) { console.error('finance report failed', String(e)); }
   },
 };

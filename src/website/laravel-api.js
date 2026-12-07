@@ -5,6 +5,7 @@
 //   GET /api/ai/books/search?q=...         -> { data: [...] }
 //   POST /api/ai/drafts, POST /api/ai/drafts/{id}/files, POST /api/ai/drafts/{id}/publish
 //   GET /api/ai/requests?after_id=N, GET|PATCH /api/ai/requests/{id}
+//   GET /api/ai/reports/finance?from=Y-m-d&to=Y-m-d -> { received, manual, pending, rejected, sales, new_members }
 // Every write is preceded by an owner approval in the Worker.
 import { clamp } from '../helpers.js';
 
@@ -76,6 +77,8 @@ export const listTopups = (env, afterId = 0, pendingOnly = false) =>
 // Sign-ups/sign-ins since a site-time timestamp (or the last N hours) + total users (ability users:read).
 // Book purchases after an id (ability users:read): buyer email, user name, book title.
 export const listPurchases = (env, afterId = 0) => get(env, '/api/ai/purchases', { after_id: Number(afterId) || 0 });
+// Money totals for whole Phnom Penh days, both included (ability topups:read): no names or emails.
+export const financeReport = (env, from, to) => get(env, '/api/ai/reports/finance', { from, to });
 export const userActivity =(env, since) => get(env, '/api/ai/users/activity', typeof since === 'number' ? { hours: since } : { since });
 export const topupImage =(env, id) => call(env, 'GET', `/api/ai/topups/${Number(id)}/image`, { raw: true, timeout: 20000 });
 export const approveTopup = (env, id, body) => call(env, 'POST', `/api/ai/topups/${Number(id)}/approve`, { json: body });
