@@ -10,6 +10,9 @@ const DEPT = { finance: '💰 Finance', hr: '👥 HR', marketing: '📣 Marketin
 const NOTES = {
   topup: ['finance', 'TOP-UP', 'បញ្ចូលប្រាក់'],
   purchase: ['finance', 'BOOK PURCHASE', 'ទិញសៀវភៅ'],
+  daily: ['finance', 'DAILY REPORT', 'របាយការណ៍ប្រចាំថ្ងៃ'],
+  weekly: ['finance', 'WEEKLY REPORT', 'របាយការណ៍ប្រចាំសប្តាហ៍'],
+  monthly: ['finance', 'MONTHLY REPORT', 'របាយការណ៍ប្រចាំខែ'],
   member: ['hr', 'NEW MEMBER', 'សមាជិកថ្មី'],
   request: ['librarian', 'BOOK REQUEST', 'សំណើសៀវភៅ'],
   promo: ['marketing', 'PROMO VIDEO', 'វីដេអូផ្សព្វផ្សាយ'],
@@ -128,6 +131,28 @@ export const T = {
   topupUnknown: env => pick(env, '❓ Top-up not found · /finance', 'រកមិនឃើញ។ សូមវាយ /topups'),
   // Users: one short message per check, only when something happened.
   purchaseAlert: (env, lines) => `${note(env, 'purchase')}\n${lines}`,
+  // Finance report (r = { kind: daily|weekly|monthly, from, to } as Y-m-d; d = website totals).
+  // Lines with nothing to say (no manual credits, nothing pending) are left out.
+  financeReport: (env, r, d) => {
+    const usd = n => `$${Number(n || 0).toFixed(2)}`;
+    const day = s => `${s.slice(8, 10)}/${s.slice(5, 7)}`;
+    const when = r.kind === 'monthly'
+      ? new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${r.from}T00:00:00Z`))
+      : r.kind === 'weekly' ? `${day(r.from)} – ${day(r.to)}/${r.to.slice(0, 4)}`
+        : `${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${r.from}T00:00:00Z`))} ${day(r.from)}/${r.from.slice(0, 4)}`;
+    const rec = d.received || {}, man = d.manual || {}, s = d.sales || {};
+    const top = (s.top_books || []).map(b => `${String(b.title || "?").length > 50 ? String(b.title).slice(0, 49) + "…" : b.title} (${b.count})`).join(' · ');
+    return [note(env, r.kind), `📅 ${when}`,
+      pick(env, `💵 Received: ${usd(rec.amount)} · ${rec.count || 0} top-ups · ${rec.members || 0} members`,
+        `💵 ទទួលបាន ${usd(rec.amount)} · ${rec.count || 0} ដង · ${rec.members || 0} នាក់`),
+      Number(man.amount) > 0 ? pick(env, `✍️ Manual credits: ${usd(man.amount)} (${man.count})`, `✍️ បញ្ចូលដោយ Admin ${usd(man.amount)} (${man.count})`) : '',
+      d.pending || d.rejected ? pick(env, `⏳ Pending: ${d.pending || 0} · ❌ Rejected: ${d.rejected || 0}`, `⏳ រង់ចាំ ${d.pending || 0} · ❌ បដិសេធ ${d.rejected || 0}`) : '',
+      pick(env, `📚 Books bought: ${s.count || 0} · ${usd(s.amount)} · ${s.buyers || 0} buyers`,
+        `📚 ទិញសៀវភៅ ${s.count || 0} ក្បាល · ${usd(s.amount)} · ${s.buyers || 0} នាក់`),
+      top ? `🏆 ${top}` : '',
+      pick(env, `🆕 New members: ${d.new_members || 0}`, `🆕 សមាជិកថ្មី ${d.new_members || 0} នាក់`),
+    ].filter(Boolean).join('\n');
+  },
   userActivity: (env, reg, total) => `${note(env, 'member')}\n${reg}\n\n` + pick(env, `👥 Total: ${total}`, `👥 សរុប ${total} នាក់`),
   usersSummary: (env, total, reg, logins) => pick(env, `👥 Total: ${total}\n🆕 New (24h): ${reg}\n🔑 Logins (24h): ${logins}`,
     `👥 សរុប ${total} នាក់\n🆕 ថ្មី (24h): ${reg}\n🔑 Login (24h): ${logins}`),
