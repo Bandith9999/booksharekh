@@ -1,8 +1,8 @@
-// 💰 Finance Department reports (owner request), sent at 8:00 Phnom Penh time:
+// Scheduled reports (owner request), sent at 8:00 Phnom Penh time:
 //   every day   -> yesterday
 //   on Mondays  -> also last week (Monday to Sunday)
 //   on the 1st  -> also last month
-// Money received from top-ups, manual credits, pending / rejected, books bought and buyers.
+// One message per department: 💰 Finance (top-ups), 📚 Librarian (books bought), 👥 HR (new members).
 // The website adds up the numbers (GET /api/ai/reports/finance); no names or emails are sent.
 // Runs from the 2-minute cron: each report is sent once (remembered in D1); if the website
 // cannot be reached, it tries again 30 minutes later, until the end of that day.
@@ -52,7 +52,7 @@ export async function sendFinanceReports(env, now = new Date()) {
     if (await getSetting(env, key)) continue;
     try {
       const data = await financeReport(env, r.from, r.to);
-      await notifyOwner(env, T.financeReport(env, r, data));
+      for (const text of T.periodReports(env, r, data)) await notifyOwner(env, text);
       await setSetting(env, key, new Date(now).toISOString());
       sent++;
     } catch (e) {
