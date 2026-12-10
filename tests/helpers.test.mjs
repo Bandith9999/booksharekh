@@ -27,3 +27,13 @@ test('error hints are actionable',()=>{
  assert.match(anthropicHint(401),/ANTHROPIC_API_KEY/);
  assert.match(githubHint(403),/Actions: Read and write/);
 });
+
+test('book titles in Telegram: only the part before ":"', async () => {
+  const { shortTitle } = await import('../src/helpers.js');
+  assert.equal(shortTitle('Atomic Habits: An Easy & Proven Way to Build Good Habits'), 'Atomic Habits');
+  assert.equal(shortTitle('Zen: The Art of Simple Living'), 'Zen');
+  assert.equal(shortTitle('Ego Is the Enemy'), 'Ego Is the Enemy');
+  assert.equal(shortTitle('  Sapiens : A Brief History  '), 'Sapiens');
+  assert.equal(shortTitle(': only a subtitle'), ': only a subtitle', 'nothing before ":" -> whole title');
+  assert.equal(shortTitle(null), '');
+});

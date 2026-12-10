@@ -1,6 +1,6 @@
 // booksharekh.com book purchases -> one silent Telegram message per check (owner request):
 // buyer email, user name and book title. The first run only records where to start.
-import { clamp } from '../helpers.js';
+import { clamp, shortTitle } from '../helpers.js';
 import { notifyOwner } from '../telegram.js';
 import { T } from '../i18n.js';
 import { apiConfigured, listPurchases } from './laravel-api.js';
@@ -14,7 +14,7 @@ const setSetting = (env, key, value) => env.DB.prepare(`INSERT INTO settings (ke
 
 export const purchaseLines = rows => {
   const list = rows.slice(0, MAX_SHOWN).map(p =>
-    `🛒 ${[p.email ? clamp(p.email, 80) : '', clamp(p.user || '?', 40)].filter(Boolean).join(' · ')}\n📖 ${clamp(p.book_title || '?', 150)}`);
+    `🛒 ${[p.email ? clamp(p.email, 80) : '', clamp(p.user || '?', 40)].filter(Boolean).join(' · ')}\n📖 ${clamp(shortTitle(p.book_title) || '?', 150)}`);
   if (rows.length > MAX_SHOWN) list.push(`+${rows.length - MAX_SHOWN}`);
   return list.join('\n\n');
 };

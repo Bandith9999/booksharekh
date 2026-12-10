@@ -99,7 +99,7 @@ test('book purchases: silent alert with buyer email, user name and book title; f
     [/\/api\/ai\/(users|topups|requests)/, () => Response.json({ data: [], latest_id: 0, now: '2026-11-23 10:00:00', total_users: 1, registered: [], logins: [] })]]);
   await worker.scheduled({}, e, {});
   assert.ok(!sent(calls).some(m => /ទិញសៀវភៅ|Old Book/.test(m.text)), 'old purchases are not alerted');
-  rows.push({ id: 8, email: 'reader1@example.com', user: 'reader1', book_title: 'Emma' }, { id: 9, email: null, user: 'reader2', book_title: 'Dracula' });
+  rows.push({ id: 8, email: 'reader1@example.com', user: 'reader1', book_title: 'Emma' }, { id: 9, email: null, user: 'reader2', book_title: 'Dracula: A Gothic Horror Novel' }); // shown as "Dracula"
   await worker.scheduled({}, e, {});
   const m = sent(calls).at(-1);
   assert.equal(m.text, '💰 Finance · *** ទិញសៀវភៅ ***\n🛒 reader1@example.com · reader1\n📖 Emma\n\n🛒 reader2\n📖 Dracula');
