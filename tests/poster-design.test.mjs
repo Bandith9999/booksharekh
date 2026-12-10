@@ -40,10 +40,10 @@ test('no price talk outside website posters; the website comes up only 1 time in
   const { POSTER_THEMES, posterFacts } = await import('../src/marketing/poster.js');
   assert.equal(POSTER_THEMES.filter(t => t.kind === 'website').length, 1);
   assert.ok(POSTER_THEMES.length >= 10);
-  assert.doesNotMatch(posterFacts({ kind: 'books' }).join('\n'), /\$0\.50|KHQR/);
-  assert.doesNotMatch(posterFacts({ topic: '3 books about love' }).join('\n'), /\$0\.50/);
-  assert.match(posterFacts({ kind: 'website' }).join('\n'), /\$0\.50/);
-  assert.match(posterFacts({ topic: 'why our website is cheap' }).join('\n'), /\$0\.50/);
+  assert.doesNotMatch(posterFacts({ kind: 'books' }).join('\n'), /\$1\.00|KHQR/);
+  assert.doesNotMatch(posterFacts({ topic: '3 books about love' }).join('\n'), /\$1\.00/);
+  assert.match(posterFacts({ kind: 'website' }).join('\n'), /\$1\.00/);
+  assert.match(posterFacts({ topic: 'why our website is cheap' }).join('\n'), /\$1\.00/);
 });
 
 test('/poster <topic>: the topic reaches the AI and the site is searched for matching books first', async () => {
