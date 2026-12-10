@@ -1,6 +1,7 @@
 // Bot language. BOT_LANGUAGE=km (wrangler.jsonc) -> short Khmer messages; anything else -> English.
 // Commands, IDs and technical words (PR, commit, deploy, EPUB, Laravel...) stay in English on purpose.
 // Technical screens (/diag, /agents, /taskstatus) are English only.
+import { shortTitle } from './helpers.js';
 
 export const isKhmer = env => env?.BOT_LANGUAGE === 'km';
 const pick = (env, en, km) => (isKhmer(env) ? km : en);
@@ -70,7 +71,7 @@ export const T = {
 
   // Books
   // Who asked: username and email (owner request; this private chat only, like purchases).
-  requestAlert: (env, r) => `${note(env, 'request')}\n` + pick(env, `📚 #${r.id} ${r.book_title}${r.author ? ` — ${r.author}` : ''}${r.language ? ` (${r.language})` : ''}`, `📚 #${r.id} ${r.book_title}${r.author ? ` — ${r.author}` : ''}`)
+  requestAlert: (env, r) => `${note(env, 'request')}\n` + pick(env, `📚 #${r.id} ${shortTitle(r.book_title)}${r.author ? ` — ${r.author}` : ''}${r.language ? ` (${r.language})` : ''}`, `📚 #${r.id} ${shortTitle(r.book_title)}${r.author ? ` — ${r.author}` : ''}`)
     + (r.requester || r.requester_email ? `\n👤 ${[r.requester, r.requester_email].filter(Boolean).map(s => String(s).slice(0, 120)).join(' · ')}` : ''),
   requestButtons: env => ({ find: pick(env, '🔎 Find a legal copy', '🔎 ស្វែងរក'), reject: T.buttons(env).reject }),
   watching: (env, cursor) => pick(env, `👀 Watching book requests (from #${cursor})`, `👀 កំពុងតាមដានសំណើសៀវភៅ (ចាប់ពី #${cursor})`),
@@ -150,7 +151,7 @@ export const T = {
     // Who topped up (most first) and the best-selling books, numbered. The website sends at most 30 / 10.
     const people = (tu.by_member || []).map((m, i) => `    ${i + 1}. ${cut(m.user, 40)} ${cash(m.amount)}`);
     if (people.length && tu.members > people.length) people.push(`    +${tu.members - people.length}`);
-    const books = (s.top_books || []).map((b, i) => `${i + 1}. ${cut(b.title)} (${b.count})`);
+    const books = (s.top_books || []).map((b, i) => `${i + 1}. ${cut(shortTitle(b.title))} (${b.count})`);
     const msg = (dept, ...lines) => [reportNote(env, dept, r.kind), `📅 ${when}`, ...lines.flat()].filter(Boolean).join('\n');
     return [
       msg('finance', pick(env, `💵 Total top-ups ${usd(tu.amount)}`, `💵 បញ្ចូលប្រាក់សរុប ${usd(tu.amount)}`), people),

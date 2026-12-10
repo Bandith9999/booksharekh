@@ -7,7 +7,7 @@
 //   GET /api/ai/requests?after_id=N, GET|PATCH /api/ai/requests/{id}
 //   GET /api/ai/reports/finance?from=Y-m-d&to=Y-m-d -> { received, manual, pending, rejected, sales, new_members }
 // Every write is preceded by an owner approval in the Worker.
-import { clamp } from '../helpers.js';
+import { clamp, shortTitle } from '../helpers.js';
 
 const TIMEOUT_MS = 10000;
 const RETRYABLE = new Set(['rate_limit', 'server', 'timeout', 'network']);
@@ -125,5 +125,5 @@ export async function searchPromoBooks(env, q) {
 
 export function formatBooks(books, heading, empty = '(no books found)') {
   if (!books.length) return `${heading}\n${empty}`;
-  return [heading, ...books.map(b => `• #${b.id} ${b.title}${b.author ? ` — ${b.author}` : ''}${b.status ? ` [${b.status}]` : ''}`)].join('\n');
+  return [heading, ...books.map(b => `• #${b.id} ${shortTitle(b.title)}${b.author ? ` — ${b.author}` : ''}${b.status ? ` [${b.status}]` : ''}`)].join('\n');
 }

@@ -4,6 +4,13 @@ export function classifyTask(s) {
 export function clamp(text, n=3500) {
   return String(text || '').slice(0, n);
 }
+// Book titles in Telegram (owner request): only the part before the first ":" —
+// "Atomic Habits: An Easy & Proven Way…" -> "Atomic Habits". A title starting with ":" stays whole.
+export function shortTitle(title) {
+  const t = String(title || '').trim();
+  const head = t.split(':')[0].trim();
+  return head || t;
+}
 export function parseMemory(message) {
   const m = /^\/remember\s+([a-zA-Z0-9_.-]{1,80})=(.{1,1000})$/s.exec(message.trim());
   return m ? { key: m[1], value: m[2].trim() } : null;

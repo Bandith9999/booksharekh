@@ -132,7 +132,7 @@ test('book requests: silent first poll, then alerts; Find → legal search → i
   assert.match(lastText(calls), /Watching book requests \(from #4\)/);
   assert.doesNotMatch(sent(calls).map(m => m.text).join('\n'), /Old request/, 'no flood of old requests');
 
-  state.requests.push({ id: 5, book_title: 'Moby Dick', author: 'Herman Melville', language: 'English', status: 'pending', requester: 'reader_kh', requester_email: 'reader@example.test' });
+  state.requests.push({ id: 5, book_title: 'Moby Dick: Or, The Whale', author: 'Herman Melville', language: 'English', status: 'pending', requester: 'reader_kh', requester_email: 'reader@example.test' });
   await worker.scheduled({}, env, {});
   const alert = sent(calls).at(-1);
   assert.match(alert.text, /^📚 Librarian · \*\*\* BOOK REQUEST \*\*\*\n📚 #5 Moby Dick — Herman Melville \(English\)/);

@@ -13,7 +13,7 @@ const TOTALS = {
   manual: { count: 1, amount: '10.00' }, pending: 1, rejected: 0,
   // Paid + manual together, and who topped up (most first).
   topups: { count: 3, amount: '15.00', members: 2, by_member: [{ user: 'Lyhour', amount: '10.00' }, { user: 'Bandith', amount: '5.00' }] },
-  sales: { count: 3, amount: '1.50', buyers: 2, top_books: [{ title: 'Atomic Habits', count: 2 }, { title: 'Zen', count: 1 }] },
+  sales: { count: 3, amount: '1.50', buyers: 2, top_books: [{ title: 'Atomic Habits: An Easy & Proven Way to Build Good Habits', count: 2 }, { title: 'Zen: The Art of Simple Living', count: 1 }] },
   new_members: 4, currency: 'USD',
 };
 
