@@ -10,7 +10,7 @@ const pick = (env, en, km) => (isKhmer(env) ? km : en);
 const DEPT = { finance: '💰 Finance', hr: '👥 HR', marketing: '📣 Marketing', admin: '👑 Administrator', librarian: '📚 Librarian' };
 const NOTES = {
   topup: ['finance', 'TOP-UP', 'បញ្ចូលប្រាក់'],
-  purchase: ['finance', 'BOOK PURCHASE', 'ទិញសៀវភៅ'],
+  purchase: ['librarian', 'BOOK PURCHASE', 'ទិញសៀវភៅ'],
   member: ['hr', 'NEW MEMBER', 'សមាជិកថ្មី'],
   request: ['librarian', 'BOOK REQUEST', 'សំណើសៀវភៅ'],
   promo: ['marketing', 'PROMO VIDEO', 'វីដេអូផ្សព្វផ្សាយ'],
