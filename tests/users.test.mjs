@@ -102,7 +102,7 @@ test('book purchases: silent alert with buyer email, user name and book title; f
   rows.push({ id: 8, email: 'reader1@example.com', user: 'reader1', book_title: 'Emma' }, { id: 9, email: null, user: 'reader2', book_title: 'Dracula: A Gothic Horror Novel' }); // shown as "Dracula"
   await worker.scheduled({}, e, {});
   const m = sent(calls).at(-1);
-  assert.equal(m.text, '💰 Finance · *** ទិញសៀវភៅ ***\n🛒 reader1@example.com · reader1\n📖 Emma\n\n🛒 reader2\n📖 Dracula');
+  assert.equal(m.text, '📚 Librarian · *** ទិញសៀវភៅ ***\n🛒 reader1@example.com · reader1\n📖 Emma\n\n🛒 reader2\n📖 Dracula');
   assert.equal(m.disable_notification, true, 'silent');
   const before = sent(calls).length;
   await worker.scheduled({}, e, {});
