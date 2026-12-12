@@ -17,7 +17,7 @@ import { addArtifact, latestArtifact, memoryContext } from '../db.js';
 import { wrapUntrusted } from '../agents/prompts.js';
 import { siteMedia } from '../website/laravel-api.js';
 import { bookCandidates, booksForPrompt, chosenCovers, topicKeywords } from './books.js';
-import { HASHTAG_RULE, KHMER_RULE, SITE_FACTS, cleanHashtags, getSetting, logoOf, recentCovers, setSetting } from './promo.js';
+import { HASHTAG_RULE, KHMER_RULE, siteFacts, cleanHashtags, getSetting, logoOf, recentCovers, setSetting } from './promo.js';
 
 export const POSTER_COVERS = 'poster_used_covers';
 export const POSTER_COVER_DAYS = 30;
@@ -121,7 +121,7 @@ export async function nextPosterInput(env, topic = '') {
 // Price and sign-up facts only when the poster is about the website (owner: stop repeating $1.00).
 const ABOUT_SITE = /website|web site|\bsite\b|price|\$|booksharekh|គេហទំព័រ|វេបសាយ|តម្លៃ/i;
 export const promotesSite = input => input.kind === 'website' || (Boolean(input.topic) && ABOUT_SITE.test(input.topic));
-export const posterFacts = input => (promotesSite(input) ? SITE_FACTS : SITE_FACTS.filter(f => !/\$|KHQR|account|Members/i.test(f)));
+export const posterFacts = input => (promotesSite(input) ? siteFacts() : siteFacts().filter(f => !/\$|KHQR|account|Members/i.test(f)));
 
 // The covers are the poster: every layout shows at least one (more are filled up from the candidates).
 // No Khmer on the image: a Khmer heading is dropped (the poster is then covers only).
