@@ -6,7 +6,7 @@ import { clamp } from '../helpers.js';
 import { latestArtifact } from '../db.js';
 import { wrapUntrusted } from './prompts.js';
 import { QA_SCHEMA } from './schemas.js';
-import { SITE_FACTS } from '../marketing/promo.js';
+import { siteFacts } from '../marketing/promo.js';
 
 const KIND = { book_promo: 'promo', poster: 'poster' };
 
@@ -35,7 +35,7 @@ export const qaContentAction = {
     if (!a) throw new Error('nothing to review');
     return {
       systemPrompt: SYSTEM, promptVersion: 'qa-content-v1',
-      messages: [{ role: 'user', content: `Task: ${task.id} (${task.task_type})\n${wrapUntrusted('facts', SITE_FACTS.join('\n'))}\n${wrapUntrusted('untrusted_content', a.content)}` }],
+      messages: [{ role: 'user', content: `Task: ${task.id} (${task.task_type})\n${wrapUntrusted('facts', siteFacts().join('\n'))}\n${wrapUntrusted('untrusted_content', a.content)}` }],
       responseSchema: QA_SCHEMA, effort: 'low', maxOutputTokens: 1200, metadata: { task_id: task.id },
     };
   },

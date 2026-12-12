@@ -20,18 +20,25 @@ const THEME_INDEX = 'promo_theme_index';
 const COVER_DAYS = 7; // a cover is not reused as a visual within this many days
 const RECENT_VIDEOS = 'promo_recent_videos';
 
+// Book price, same as the website (UserBookPurchase): $0.50 sale until the end of 31 Dec 2026 in
+// Phnom Penh (UTC+7, i.e. 17:00 UTC), then $1.00 again.
+export const SALE_ENDS_AT = Date.parse('2026-12-31T17:00:00Z');
+export const priceFact = (now = Date.now()) => (now < SALE_ENDS_AT
+  ? 'Each book costs only $0.50 for now: a sale price until 31 December 2026 (normally $1.00).'
+  : 'Each book costs only $1.00.');
+
 // Facts the AI may use. Code-defined so the AI cannot invent features, prices or numbers.
-export const SITE_FACTS = [
+export const siteFacts = (now = Date.now()) => [
   'BookShareKH (booksharekh.com) is a Cambodian website to read and download books (PDF/EPUB).',
   'Many kinds of books: novels and stories, self-improvement, knowledge, business, and more.',
-  'Each book costs only $1.00.',
+  priceFact(now),
   'Top up your balance easily with KHQR (Bakong / Cambodian bank apps).',
   'New books are added regularly (New Releases page) and there is a Most Viewed list.',
   'Members can request a book they want, and write reviews and ratings.',
   'Works on mobile phones; create a free account to start.',
 ];
 // Price, top-up and sign-up facts only for videos/posters about the website itself.
-export const valueFacts = () => SITE_FACTS.filter(f => !/\$|KHQR|account|Members/i.test(f));
+export const valueFacts = () => siteFacts().filter(f => !/\$|KHQR|account|Members/i.test(f));
 
 export const VIDEO_KINDS = ['education', 'motivation', 'recommend', 'book_talk', 'website'];
 // Rotation without an owner topic: value first; the website itself 1 time in 10.
@@ -53,8 +60,8 @@ export const THEMES = VIDEO_THEMES.map(t => t.theme);
 // Owner request: natural Khmer, not translated English.
 export const KHMER_RULE = `Khmer writing (most important):
 - Write like a native Cambodian copywriter for Facebook/TikTok: natural, warm, everyday Khmer that people in Phnom Penh really say. Never translate English word for word; think of the idea, then say it the Khmer way.
-- Spelling must be correct: right subscripts (ជើង) and vowel order, no missing or extra letters, no Latin letters inside Khmer words. Keep only brand names, book titles, author names, "$1.00", "KHQR", "PDF/EPUB" and "booksharekh.com" in Latin.
-- Counting books uses the classifier ក្បាល (e.g. សៀវភៅ ៥ ក្បាល). Use Khmer digits (០-៩) for counts in Khmer text; prices stay "$1.00".
+- Spelling must be correct: right subscripts (ជើង) and vowel order, no missing or extra letters, no Latin letters inside Khmer words. Keep only brand names, book titles, author names, prices ("$0.50", "$1.00"), "KHQR", "PDF/EPUB" and "booksharekh.com" in Latin.
+- Counting books uses the classifier ក្បាល (e.g. សៀវភៅ ៥ ក្បាល). Use Khmer digits (០-៩) for counts in Khmer text; prices stay in Latin ("$0.50", "$1.00").
 - Use polite, friendly address (អ្នក / លោកអ្នក; ឪពុកម្តាយ for parents). No slang that could sound rude, no mixing of formal and casual styles in one line.
 - Short on-screen lines (headline, kicker, points, cta, scene text) have no "។". Caption sentences may end with "។".
 - Before you answer, re-read every Khmer line: fix spelling, grammar and any awkward or unnatural wording.`;
@@ -229,7 +236,7 @@ export const promoAction = {
     const input = JSON.parse(agentTask.input || '{}');
     const { theme, topic, kind, members, media, candidates = [], recent_videos: recent = [] } = input;
     const site = videoPromotesSite(input);
-    const facts = site ? [...SITE_FACTS, ...(members ? [`BookShareKH has ${members} registered members.`] : [])] : valueFacts();
+    const facts = site ? [...siteFacts(), ...(members ? [`BookShareKH has ${members} registered members.`] : [])] : valueFacts();
     const notes = await memoryContext(env); // the owner's /remember notes
     const subject = topic ? wrapUntrusted('topic', topic) : `${wrapUntrusted('kind', kind || 'education')}\n${wrapUntrusted('theme', theme)}`;
     return {

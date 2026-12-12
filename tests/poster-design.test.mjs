@@ -40,10 +40,20 @@ test('no price talk outside website posters; the website comes up only 1 time in
   const { POSTER_THEMES, posterFacts } = await import('../src/marketing/poster.js');
   assert.equal(POSTER_THEMES.filter(t => t.kind === 'website').length, 1);
   assert.ok(POSTER_THEMES.length >= 10);
-  assert.doesNotMatch(posterFacts({ kind: 'books' }).join('\n'), /\$1\.00|KHQR/);
-  assert.doesNotMatch(posterFacts({ topic: '3 books about love' }).join('\n'), /\$1\.00/);
-  assert.match(posterFacts({ kind: 'website' }).join('\n'), /\$1\.00/);
-  assert.match(posterFacts({ topic: 'why our website is cheap' }).join('\n'), /\$1\.00/);
+  assert.doesNotMatch(posterFacts({ kind: 'books' }).join('\n'), /\$\d|KHQR/);
+  assert.doesNotMatch(posterFacts({ topic: '3 books about love' }).join('\n'), /\$\d/);
+  assert.match(posterFacts({ kind: 'website' }).join('\n'), /Each book costs only \$/);
+  assert.match(posterFacts({ topic: 'why our website is cheap' }).join('\n'), /Each book costs only \$/);
+});
+
+test('book price: $0.50 sale until the end of 31 Dec 2026 in Phnom Penh, then $1.00 (same as the website)', async () => {
+  const { priceFact, siteFacts } = await import('../src/marketing/promo.js');
+  const at = iso => Date.parse(iso);
+  assert.match(priceFact(at('2026-12-12T02:00:00Z')), /\$0\.50 .*until 31 December 2026 \(normally \$1\.00\)/);
+  assert.match(priceFact(at('2026-12-31T16:59:59Z')), /\$0\.50/, '23:59:59 in Phnom Penh is still the sale');
+  assert.equal(priceFact(at('2026-12-31T17:00:00Z')), 'Each book costs only $1.00.', 'midnight 1 Jan 2027 in Phnom Penh');
+  assert.ok(siteFacts(at('2027-03-01T00:00:00Z')).includes('Each book costs only $1.00.'));
+  assert.ok(!siteFacts(at('2027-03-01T00:00:00Z')).join('\n').includes('$0.50'));
 });
 
 test('/poster <topic>: the topic reaches the AI and the site is searched for matching books first', async () => {
