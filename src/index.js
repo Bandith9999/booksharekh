@@ -14,6 +14,7 @@ import { handleCallback, handleMessage } from './commands.js';
 import { registerMenu } from './departments.js';
 import { handleQueueBatch } from './orchestration/queue-consumer.js';
 import { pollBookRequests } from './books/requests.js';
+import { bookHook } from './website/book-agent.js';
 import { checkTopupsNow } from './website/topups.js';
 import { pollUsers } from './website/users.js';
 import { pollPurchases } from './website/purchases.js';
@@ -225,6 +226,8 @@ export default {
         if (ctx?.waitUntil) ctx.waitUntil(work); else await work;
         return json({ ok: true }, 202);
       }
+      // Add Book on the website asks for a new book's genres and series (signed by the website).
+      if (request.method === 'POST' && u.pathname === '/hooks/book') return await bookHook(request, env);
       if (request.method === 'POST' && u.pathname === '/telegram') return await telegramWebhook(request, env);
       const vo = /^\/job-voice\/([^/]+)\/(\d)$/.exec(u.pathname);
       if (vo && request.method === 'GET') {

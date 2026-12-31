@@ -78,6 +78,10 @@
 		// or failing passes to the next); the amount, transaction ID and payee go back to the website.
 		// Not counted against the task/token budgets above, so a top-up is never blocked by them.
 		"AI_RECEIPT_CHAIN": "google:gemini-3.8-flash,anthropic:claude-sonnet-5-5,openai:auto",
+		// Book agent: genres, series and publisher of a new book on Add Book (website). Free Gemini first; Claude
+		// (well under $0.01 per book) only when Gemini is at its limit. At most AI_BOOK_DAILY_MAX books a day.
+		"AI_BOOK_CHAIN": "google:gemini-3.8-flash,anthropic:claude-sonnet-5-5",
+		"AI_BOOK_DAILY_MAX": "200",
 		// Top-ups up to this amount (USD) with a clean receipt (payee SOUR BANDITH confirmed, real and unused
 		// transaction ID, no warning) are approved without asking; the owner just gets a message. Larger or
 		// doubtful ones wait for Approve / Reject. The website also caps auto-approvals per member per day
